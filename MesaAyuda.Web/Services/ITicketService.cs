@@ -14,6 +14,8 @@ public interface ITicketService
     // Obtener las categorías disponibles
     Task<List<Categoria>> ObtenerCategoriasAsync();
 
+    Task GuardarCategoriaAsync(int id, string nombre);
+
     // Registrar un nuevo ticket
     Task<int> CrearAsync(Ticket ticket);
 

@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -8,4 +8,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <Compile Remove="MesaAyuda.Web/**" />
+    <EmbeddedResource Remove="MesaAyuda.Web/**" />
+    <None Remove="MesaAyuda.Web/**" />
+  </ItemGroup>
 </Project>
