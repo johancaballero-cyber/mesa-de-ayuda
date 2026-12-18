@@ -1,0 +1,27 @@
+@page "/categorias"
+@using MesaAyuda.Web.Models
+@using MesaAyuda.Web.Services
+@inject ITicketService Servicio
+<PageTitle>Categorías | Mesa de ayuda</PageTitle>
+<h1>Categorías</h1>
+<p>Las categorías se mantienen de forma independiente de los tickets.</p>
+@if(error!=null){<div class="alert alert-danger">@error</div>}
+@if(mensaje!=null){<div class="alert alert-success">@mensaje</div>}
+<fieldset disabled="@ocupado">
+<div class="card p-3 mb-4">
+<h2 class="h5">@(id==0?"Nueva categoría":$"Editar categoría #{id}")</h2>
+<label for="nombre">Nombre</label><input id="nombre" class="form-control mb-3" maxlength="100" @bind="nombre" />
+<div><button class="btn btn-primary" @onclick="Guardar">Guardar</button> <button class="btn btn-outline-secondary" @onclick="Limpiar">Cancelar / nueva</button></div>
+</div>
+<button class="btn btn-sm btn-outline-primary mb-2" @onclick="Cargar">Actualizar datos</button>
+@if(listo){if(categorias.Count==0){<p>No hay categorías.</p>}else{<table class="table"><thead><tr><th>ID</th><th>Nombre</th><th>Acciones</th></tr></thead><tbody>@foreach(var c in categorias){<tr><td>@c.Id</td><td>@c.Nombre</td><td><button class="btn btn-sm btn-outline-secondary" @onclick="()=>Editar(c)">Editar</button></td></tr>}</tbody></table>}}
+</fieldset>
+@code {
+    List<Categoria> categorias=[]; int id; string nombre=""; bool ocupado,listo; string? error,mensaje;
+    protected override Task OnInitializedAsync()=>Cargar();
+    async Task Operar(Func<Task> f){if(ocupado)return;ocupado=true;error=mensaje=null;try{await f();}catch(ArgumentException e){error=e.Message;}catch(Exception){error="No se pudo completar la operación en MySQL. Actualice los datos antes de reintentar.";}finally{ocupado=false;}}
+    Task Cargar()=>Operar(async()=>{categorias=await Servicio.ObtenerCategoriasAsync();listo=true;});
+    void Editar(Categoria c){id=c.Id;nombre=c.Nombre;error=mensaje=null;}
+    void Limpiar(){id=0;nombre="";}
+    Task Guardar()=>Operar(async()=>{await Servicio.GuardarCategoriaAsync(id,nombre);Limpiar();categorias=await Servicio.ObtenerCategoriasAsync();listo=true;mensaje="Categoría guardada.";});
+}
