@@ -58,3 +58,7 @@ h1:focus {
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
     text-align: start;
 }
+.metric { border: 1px solid #dce3ec; border-radius: .65rem; padding: .9rem; background: #f4f7fb; min-width: 112px; }
+.metric strong { display: block; font-size: 1.65rem; color: #17416a; }
+.texto-largo { white-space: pre-wrap; overflow-wrap: anywhere; }
+#detalle-ticket, #form-ticket { scroll-margin-top: 4rem; }

@@ -1,0 +1,9 @@
+# Diseño relacional y decisiones
+
+![Modelo relacional](diagrama.png)
+
+La base tiene cinco tablas InnoDB. La relación categorías 1:N tickets permite cambiar el nombre de una categoría sin modificar las solicitudes. La clave `categoria_id` es obligatoria. La relación técnicos 1:N tickets es opcional desde el ticket (`tecnico_id` admite NULL). Un técnico puede estar inactivo y conservar sus solicitudes; su ID distingue nombres iguales. Las claves foráneas impiden referencias huérfanas.
+
+Cada ticket tiene cero o muchos comentarios y cero o muchos cambios de estado. Ambos usan `ticket_id` obligatorio. Las fechas y motivos de cierre anterior permanecen en `cambios_estado`; el campo `fecha_cierre` de `tickets` solo representa el cierre vigente. Las fechas las asigna MySQL, no el usuario. `cambios_estado` y `comentarios` se consultan por fecha e ID. El estado inicial es Abierto; no se considera un cambio hasta que ocurre la primera transición. Se permite Abierto ↔ En atención, cualquiera de ellos → Cerrado si existe responsable activo, y Cerrado → En atención con motivo. La reapertura borra únicamente la fecha de cierre vigente y retira al responsable si ya no está activo. El motivo al cerrar representa la resolución.
+
+`TicketService` valida las operaciones del lado servidor, abre conexiones por operación y utiliza parámetros SQL. Una transacción y bloqueo `SELECT ... FOR UPDATE` sobre el ticket coordinan las escrituras, incluida la comprobación de seguimiento al eliminar. La comprobación de técnico activo bloquea al técnico durante la operación. Se actualiza el estado e inserta su historial dentro de la misma transacción; si falla antes de confirmar, la transacción se revierte. Las FK sin borrado en cascada protegen los comentarios y cambios. Las páginas Razor presentan datos y llaman al servicio. `JOIN` y `LEFT JOIN` recuperan nombres actuales sin copiar nombres en tickets.
