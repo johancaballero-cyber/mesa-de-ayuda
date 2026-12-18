@@ -1,463 +1,120 @@
-﻿@page "/tickets"
-@rendermode InteractiveServer
-@using MesaAyuda.Web.Models
-@using MesaAyuda.Web.Services
-@inject ITicketService TicketService
+@page "/tickets"
+@inject ITicketService Servicio
 @inject IJSRuntime JS
-
-<PageTitle>Tickets - Mesa de Ayuda</PageTitle>
-
-<h3>Tickets registrados</h3>
-
-@if (!string.IsNullOrEmpty(mensajeExito))
-{
-    <div class="alert alert-success">@mensajeExito</div>
-}
-
-@if (!string.IsNullOrEmpty(mensajeError))
-{
-    <div class="alert alert-danger">@mensajeError</div>
-}
-
-<div class="card p-3 mb-4">
-    <h5>@(editandoId == null ? "Registrar nuevo ticket" : $"Editar ticket #{editandoId}")</h5>
-
-    <div class="mb-2">
-        <label class="form-label" for="titulo">Título</label>
-        <input id="titulo" class="form-control" maxlength="150"
-               @bind="formTitulo" @bind:event="oninput" />
-    </div>
-
-    <div class="mb-2">
-        <label class="form-label" for="descripcion">Descripción</label>
-        <textarea id="descripcion" class="form-control" rows="3" maxlength="4000"
-                  @bind="formDescripcion" @bind:event="oninput"></textarea>
-    </div>
-
-    <div class="mb-3">
-        <label class="form-label" for="categoria">Categoría</label>
-        <select id="categoria" class="form-select" @bind="formCategoriaId">
-            <option value="0">Seleccione una categoría</option>
-            @foreach (var categoria in categorias)
-            {
-                <option value="@categoria.Id">@categoria.Nombre</option>
-            }
-        </select>
-    </div>
-
-    <div class="mb-3">
-        <label class="form-label" for="prioridad">Prioridad</label>
-        <select id="prioridad" class="form-select" @bind="formPrioridad">
-            <option value="">Seleccione una prioridad</option>
-            @foreach (var prioridad in OpcionesTicket.Prioridades)
-            {
-                <option value="@prioridad">@prioridad</option>
-            }
-        </select>
-    </div>
-
-    <div>
-        <button class="btn btn-primary me-2" @onclick="GuardarAsync"
-                disabled="@guardando">
-            @(editandoId == null ? "Registrar ticket" : "Guardar cambios")
-        </button>
-
-        @if (editandoId != null)
-        {
-            <button class="btn btn-secondary" @onclick="CancelarEdicion"
-                    disabled="@guardando">
-                Cancelar edición
-            </button>
-        }
-    </div>
-</div>
-
-
-<div class="row mb-4">
-    <div class="col-md-3">
-        <div class="card text-center p-3">
-            <h5>Total de tickets</h5>
-            <h2>@TotalTickets</h2>
-        </div>
-    </div>
-
-    <div class="col-md-3">
-        <div class="card text-center p-3">
-            <h5>Tickets abiertos</h5>
-            <h2>@TicketsAbiertos</h2>
-        </div>
-    </div>
-
-    <div class="col-md-3">
-        <div class="card text-center p-3">
-            <h5>En atención</h5>
-            <h2>@TicketsEnAtencion</h2>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card text-center p-3">
-            <h5>Tickets cerrados</h5>
-            <h2>@TicketsCerrados</h2>
-        </div>
-    </div>
-</div>
-
-
-<div class="mb-3">
-    <label for="filtroEstado" class="form-label">
-        Filtrar tickets por estado:
-    </label>
-
-    <select id="filtroEstado"
-            class="form-select"
-            @bind="estadoSeleccionado">
-        <option value="Todos">Todos los tickets</option>
-        <option value="Abierto">Abiertos</option>
-        <option value="En atención">En atención</option>
-        <option value="Cerrado">Cerrados</option>
-    </select>
-</div>
-
-<div class="mb-3">
-    <label for="filtroCategoria" class="form-label">Categoría</label>
-    <select id="filtroCategoria" class="form-select" @bind="categoriaSeleccionada">
-        <option value="0">Todas las categorías</option>
-        @foreach (var categoria in categorias)
-        {
-            <option value="@categoria.Id">@categoria.Nombre</option>
-        }
-    </select>
-    <button class="btn btn-outline-secondary mt-2" @onclick="LimpiarFiltros">Limpiar filtros</button>
-</div>
-
-@if (cargando)
-{
-    <p>Cargando tickets...</p>
-}
-else if (!string.IsNullOrEmpty(error))
-{
-    <div class="alert alert-danger">
-        @error
-    </div>
-}
-else if (!TicketsFiltrados.Any())
-{
-    <p>No hay tickets que coincidan con los filtros.</p>
-}
+<PageTitle>Tickets | Mesa de ayuda</PageTitle>
+<h1>Tickets</h1>
+<p class="text-secondary">Registra y da seguimiento a las solicitudes.</p>
+@if (error != null) { <div class="alert alert-danger" role="alert">@error</div> }
+@if (mensaje != null) { <div class="alert alert-success" role="status">@mensaje</div> }
+@if (!listo) { <button class="btn btn-outline-primary" disabled="@ocupado" @onclick="Cargar">Cargar datos / reintentar</button> }
 else
 {
-    <table class="table table-striped">
-        <thead>
-            <tr>
-                <th>ID</th>
-                <th>Título</th>
-                <th>Categoría</th>
-                <th>Prioridad</th>
-                <th>Estado</th>
-                <th>Acciones</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var ticket in TicketsFiltrados)
-            {
-                <tr class="@(ticketSeleccionado?.Id == ticket.Id ? "table-primary" : "")">
-                    <td>@ticket.Id</td>
-                    <td>@ticket.Titulo</td>
-                    <td>@ticket.CategoriaNombre</td>
-                    <td>@ticket.Prioridad</td>
-                    <td>@ticket.Estado</td>
-                    <td>
-                        <button class="btn btn-sm btn-outline-primary me-1"
-                                @onclick="() => SeleccionarAsync(ticket.Id)">
-                            Ver
-                        </button>
-                        <button class="btn btn-sm btn-outline-secondary"
-                                disabled="@ticket.EstaCerrado"
-                                @onclick="() => IniciarEdicionAsync(ticket.Id)">
-                            Editar
-                        </button>
-                        @* El cierre se incorpora junto con el historial en la siguiente etapa. *@
-                        <button class="btn btn-sm btn-outline-danger ms-1"
-                                @onclick="() => EliminarAsync(ticket.Id)">
-                            Eliminar
-                        </button>
-                    </td>
-                </tr>
-            }
-        </tbody>
-    </table>
-}
-
-@if (ticketSeleccionado != null)
-{
-    <div class="card p-3 mt-3">
-        <h5>Detalle del ticket #@ticketSeleccionado.Id</h5>
-        <p><strong>Título:</strong> @ticketSeleccionado.Titulo</p>
-        <p><strong>Descripción:</strong> @ticketSeleccionado.Descripcion</p>
-        <p><strong>Categoría:</strong> @ticketSeleccionado.CategoriaNombre</p>
-        <p><strong>Prioridad:</strong> @ticketSeleccionado.Prioridad</p>
-        <p><strong>Estado:</strong> @ticketSeleccionado.Estado</p>
-        <p><strong>Fecha de creación:</strong> @ticketSeleccionado.FechaCreacion.ToString("dd/MM/yyyy HH:mm")</p>
-        <p>
-            <strong>Fecha de cierre:</strong>
-            @(ticketSeleccionado.FechaCierre?.ToString("dd/MM/yyyy HH:mm") ?? "—")
-        </p>
+<fieldset disabled="@ocupado">
+<div class="row g-2 mb-4">
+    <div class="col"><div class="metric">Total <strong>@tickets.Count</strong></div></div>
+    @foreach(var estado in OpcionesTicket.Estados)
+    {
+        <div class="col"><div class="metric">@estado <strong>@tickets.Count(t=>t.Estado==estado)</strong></div></div>
+    }
+    <div class="col"><div class="metric">Pendientes <strong>@tickets.Count(t=>!t.EstaCerrado)</strong></div></div>
+</div>
+<div class="card p-3 mb-4" id="form-ticket">
+    <h2 class="h5">@(edicion==0?"Registrar ticket":$"Editar ticket #{edicion}")</h2>
+    <label class="form-label" for="titulo">Título</label><input id="titulo" class="form-control mb-2" maxlength="150" @bind="titulo" />
+    <label class="form-label" for="desc">Descripción</label><textarea id="desc" class="form-control mb-2" maxlength="4000" rows="3" @bind="descripcion"></textarea>
+    <div class="row mb-3">
+        <div class="col-md-6"><label for="cat" class="form-label">Categoría</label>
+            <select id="cat" class="form-select" @bind="categoria"><option value="0">Seleccione</option>@foreach(var c in categorias){<option value="@c.Id">@c.Nombre</option>}</select>
+        </div>
+        <div class="col-md-6"><label for="prio" class="form-label">Prioridad</label>
+            <select id="prio" class="form-select" @bind="prioridad"><option value="">Seleccione</option>@foreach(var p in OpcionesTicket.Prioridades){<option value="@p">@p</option>}</select>
+        </div>
     </div>
+    <div><button class="btn btn-primary" @onclick="Guardar">@(edicion==0?"Registrar":"Guardar cambios")</button> <button class="btn btn-outline-secondary" @onclick="LimpiarForm">Limpiar / cancelar</button></div>
+</div>
+<h2 class="h5">Listado de solicitudes</h2>
+<div class="row g-2 mb-3">
+    <div class="col-md"><label for="busca">Buscar ID o título</label><input id="busca" class="form-control" @bind="busqueda" @bind:event="oninput" /></div>
+    <div class="col-md"><label for="fEstado">Estado</label><select id="fEstado" class="form-select" @bind="fEstado"><option value="">Todos</option>@foreach(var e in OpcionesTicket.Estados){<option value="@e">@e</option>}</select></div>
+    <div class="col-md"><label for="fCat">Categoría</label><select id="fCat" class="form-select" @bind="fCat"><option value="0">Todas</option>@foreach(var c in categorias){<option value="@c.Id">@c.Nombre</option>}</select></div>
+</div>
+<button class="btn btn-sm btn-outline-secondary mb-2" @onclick="LimpiarFiltros">Retirar filtros</button>
+<button class="btn btn-sm btn-outline-primary mb-2" @onclick="Cargar">Actualizar datos</button>
+@if (!Filtrados.Any()) { <p class="alert alert-info">No hay tickets que coincidan con la búsqueda.</p> }
+else
+{
+<div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>ID</th><th>Título</th><th>Categoría</th><th>Prioridad</th><th>Estado</th><th>Responsable</th><th>Acciones</th></tr></thead><tbody>
+@foreach(var t in Filtrados)
+{
+<tr class="@(detalle?.Ticket.Id==t.Id?"table-primary":"")"><td>@t.Id</td><td>@t.Titulo</td><td>@t.CategoriaNombre</td><td>@t.Prioridad</td><td>@t.Estado</td><td>@Responsable(t)</td><td><button class="btn btn-sm btn-outline-primary" @onclick="()=>Seleccionar(t.Id)">Ver</button> <button class="btn btn-sm btn-outline-danger" @onclick="()=>Eliminar(t.Id)">Eliminar</button></td></tr>
 }
-
+</tbody></table></div>
+}
+@if(detalle is { } d)
+{
+    var t=d.Ticket;
+    <section class="card p-3 mt-3" id="detalle-ticket">
+        <h2 class="h4">Detalle #@t.Id · @t.Titulo</h2>
+        <p class="texto-largo">@t.Descripcion</p>
+        <p><b>Categoría:</b> @t.CategoriaNombre · <b>Prioridad:</b> @t.Prioridad · <b>Estado:</b> @t.Estado</p>
+        <p><b>Responsable:</b> @Responsable(t) · <b>Creación:</b> @Fecha(t.FechaCreacion) · <b>Cierre vigente:</b> @(t.FechaCierre.HasValue?Fecha(t.FechaCierre.Value):"No tiene")</p>
+        @if(!t.EstaCerrado)
+        {
+            <div class="mb-3"><button class="btn btn-outline-secondary" @onclick="()=>Editar(t)">Editar datos</button></div>
+        }
+        else { <p class="text-secondary">Reabra el ticket para editar sus datos o responsable.</p> }
+        <h3 class="h5">@(t.EstaCerrado?"Reapertura":"Cambio de estado")</h3>
+        <label for="nuevoEstado">Nuevo estado</label>
+        <select id="nuevoEstado" class="form-select mb-2" @bind="nuevoEstado">
+        @if(t.EstaCerrado){<option value="En atención">En atención (reabrir)</option>}
+        else{foreach(var e in OpcionesTicket.Estados){<option value="@e">@e</option>}}
+        </select>
+        <label for="motivo">Motivo obligatorio / explicación de resolución al cerrar</label><textarea id="motivo" class="form-control mb-2" maxlength="4000" @bind="motivo"></textarea>
+        <div><button class="btn btn-primary mb-3" @onclick="CambiarEstado">@(t.EstaCerrado?"Reabrir":"Guardar cambio de estado")</button></div>
+        <h3 class="h5">Historial de estados</h3>
+        @if(d.Cambios.Count==0){<p>Sin cambios de estado registrados.</p>}
+        else{<div class="table-responsive"><table class="table table-sm"><thead><tr><th>Fecha</th><th>Anterior</th><th>Nuevo</th><th>Motivo / resolución</th></tr></thead><tbody>@foreach(var c in d.Cambios){<tr><td>@Fecha(c.Fecha)</td><td>@c.Anterior</td><td>@c.Nuevo</td><td class="texto-largo">@c.Motivo</td></tr>}</tbody></table></div>}
+        <h3 class="h5">Comentarios de atención</h3>
+        @if(d.Comentarios.Count==0){<p>Sin comentarios registrados.</p>}
+        @foreach(var c in d.Comentarios){<div class="border-bottom mb-2"><small class="text-secondary">@Fecha(c.Fecha)</small><p class="texto-largo">@c.Texto</p></div>}
+        <label for="comentario">Nuevo comentario</label><textarea id="comentario" class="form-control mb-2" maxlength="4000" @bind="comentario"></textarea>
+        <div><button class="btn btn-outline-primary" @onclick="Comentar">Agregar comentario</button></div>
+    </section>
+}
+</fieldset>
+}
 @code {
-    private List<MesaAyuda.Web.Models.Ticket> tickets = new();
-
-    private int TotalTickets => tickets.Count;
-
-    private int TicketsAbiertos =>
-        tickets.Count(t => t.Estado == "Abierto");
-
-    private int TicketsEnAtencion => tickets.Count(t => t.Estado == "En atención");
-
-    private int TicketsCerrados =>
-        tickets.Count(t => t.Estado == "Cerrado");
-
-        
-    private string estadoSeleccionado = "Todos";
-
-    private int categoriaSeleccionada;
-    private IEnumerable<MesaAyuda.Web.Models.Ticket> TicketsFiltrados =>
-        tickets.Where(t => (estadoSeleccionado == "Todos" || t.Estado == estadoSeleccionado)
-            && (categoriaSeleccionada == 0 || t.CategoriaId == categoriaSeleccionada));
-
-    private void LimpiarFiltros()
+    List<Ticket> tickets=[]; List<Categoria> categorias=[];
+    DetalleTicket? detalle; bool ocupado, listo; string? desplazar; string? error,mensaje;
+    int edicion,categoria,fCat;
+    string titulo="",descripcion="",prioridad="",busqueda="",fEstado="",nuevoEstado="Abierto",motivo="",comentario="";
+    IEnumerable<Ticket> Filtrados=>tickets.Where(t=>(fEstado==""||t.Estado==fEstado)&&(fCat==0||t.CategoriaId==fCat)&&(busqueda.Trim()==""||t.Id.ToString()==busqueda.Trim()||t.Titulo.Contains(busqueda.Trim(),StringComparison.OrdinalIgnoreCase)));
+    static string Fecha(DateTime f)=>f.ToString("dd/MM/yyyy HH:mm:ss");
+    static string Responsable(Ticket t)=>t.TecnicoId is int id?$"#{id} {t.TecnicoNombre}":"Sin asignar";
+    protected override Task OnInitializedAsync()=>Cargar();
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        estadoSeleccionado = "Todos";
-        categoriaSeleccionada = 0;
+        if(desplazar is { } destino){desplazar=null; await JS.InvokeVoidAsync("mesaScroll",destino);}
     }
-
-
-    private List<Categoria> categorias = new();
-    private MesaAyuda.Web.Models.Ticket? ticketSeleccionado;
-
-    private int? editandoId;
-    private string formTitulo = string.Empty;
-    private string formDescripcion = string.Empty;
-    private int formCategoriaId;
-    private string formPrioridad = "";
-    private bool guardando;
-
-    private string? mensajeExito;
-    private string? mensajeError;
-
-    private bool cargando = true;
-    private string? error;
-
-    protected override async Task OnInitializedAsync()
+    async Task Operar(Func<Task> accion)
     {
-        try
-        {
-            categorias = await TicketService.ObtenerCategoriasAsync();
-            tickets = await TicketService.ObtenerTodosAsync();
-        }
-        catch (Exception)
-        {
-            error = "No se pudieron recuperar los tickets de MySQL.";
-        }
-        finally
-        {
-            cargando = false;
-        }
+        if(ocupado)return; ocupado=true; error=mensaje=null;
+        try{await accion();}catch(ArgumentException e){error=e.Message;}catch(Exception){error="No se pudo completar la consulta u operación. Revise MySQL y actualice los datos antes de reintentar.";}finally{ocupado=false;}
     }
-
-    private void LimpiarMensajes()
+    async Task Recargar(int? id)
     {
-        mensajeExito = null;
-        mensajeError = null;
+        var nuevasCategorias=await Servicio.ObtenerCategoriasAsync(); var nuevosTickets=await Servicio.ObtenerTodosAsync();
+        var nuevoDetalle=id.HasValue&&nuevosTickets.Any(t=>t.Id==id)?await Servicio.ObtenerDetalleAsync(id.Value):null;
+        categorias=nuevasCategorias; tickets=nuevosTickets; detalle=nuevoDetalle; PrepararDetalle(); listo=true;
     }
-
-    private void LimpiarFormulario()
-    {
-        editandoId = null;
-        formTitulo = string.Empty;
-        formDescripcion = string.Empty;
-        formCategoriaId = 0;
-        formPrioridad = "";
-    }
-
-    private async Task RecargarAsync()
-    {
-        tickets = await TicketService.ObtenerTodosAsync();
-
-        if (ticketSeleccionado != null)
-        {
-            ticketSeleccionado =
-                await TicketService.ObtenerPorIdAsync(ticketSeleccionado.Id);
-        }
-    }
-
-    private async Task SeleccionarAsync(int id)
-    {
-        LimpiarMensajes();
-        try
-        {
-            ticketSeleccionado = await TicketService.ObtenerPorIdAsync(id);
-            if (ticketSeleccionado == null)
-                mensajeError = "El ticket seleccionado ya no existe.";
-        }
-        catch (Exception)
-        {
-            mensajeError = "No se pudo consultar el ticket en MySQL.";
-        }
-    }
-
-    private async Task IniciarEdicionAsync(int id)
-    {
-        LimpiarMensajes();
-        try
-        {
-            var ticket = await TicketService.ObtenerPorIdAsync(id);
-            if (ticket == null)
-            {
-                mensajeError = "El ticket seleccionado ya no existe.";
-                return;
-            }
-
-            if (ticket.EstaCerrado)
-            {
-                mensajeError = "Reabra el ticket antes de editarlo.";
-                return;
-            }
-
-            ticketSeleccionado = ticket;
-            editandoId = ticket.Id;
-            formTitulo = ticket.Titulo;
-            formDescripcion = ticket.Descripcion;
-            formCategoriaId = ticket.CategoriaId;
-            formPrioridad = ticket.Prioridad;
-        }
-        catch (Exception)
-        {
-            mensajeError = "No se pudo consultar el ticket en MySQL.";
-        }
-    }
-
-    private void CancelarEdicion()
-    {
-        LimpiarMensajes();
-        LimpiarFormulario();
-    }
-
-    private async Task GuardarAsync()
-    {
-        LimpiarMensajes();
-
-        if (string.IsNullOrWhiteSpace(formTitulo))
-        {
-            mensajeError = "El título no puede estar vacío.";
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(formDescripcion))
-        {
-            mensajeError = "La descripción no puede estar vacía.";
-            return;
-        }
-
-        if (!categorias.Any(c => c.Id == formCategoriaId))
-        {
-            mensajeError = "Seleccione una categoría válida.";
-            return;
-        }
-
-        if (!OpcionesTicket.Prioridades.Contains(formPrioridad))
-        {
-            mensajeError = "Seleccione una prioridad válida.";
-            return;
-        }
-
-        guardando = true;
-        try
-        {
-            var ticket = new MesaAyuda.Web.Models.Ticket
-            {
-                Id = editandoId ?? 0,
-                Titulo = formTitulo,
-                Descripcion = formDescripcion,
-                Prioridad = formPrioridad,
-                CategoriaId = formCategoriaId
-            };
-
-            if (editandoId == null)
-            {
-                var nuevoId = await TicketService.CrearAsync(ticket);
-                ticketSeleccionado =
-                    await TicketService.ObtenerPorIdAsync(nuevoId);
-                mensajeExito = $"Ticket #{nuevoId} registrado correctamente.";
-            }
-            else
-            {
-                var actualizado = await TicketService.ActualizarAsync(ticket);
-                if (!actualizado)
-                {
-                    mensajeError = "El ticket no existe o está cerrado.";
-                    return;
-                }
-
-                mensajeExito = $"Ticket #{ticket.Id} actualizado correctamente.";
-            }
-
-            LimpiarFormulario();
-            await RecargarAsync();
-        }
-        catch (ArgumentException ex)
-        {
-            mensajeError = ex.Message;
-        }
-        catch (Exception)
-        {
-            mensajeError = "Ocurrió un error al guardar el ticket en MySQL.";
-        }
-        finally
-        {
-            guardando = false;
-        }
-    }
-
-    private async Task EliminarAsync(int id)
-    {
-        LimpiarMensajes();
-
-        var confirmado = await JS.InvokeAsync<bool>(
-            "confirm", $"¿Seguro que desea eliminar el ticket #{id}?");
-
-        if (!confirmado)
-        {
-            return;
-        }
-
-        try
-        {
-            if (await TicketService.EliminarAsync(id))
-            {
-                if (ticketSeleccionado?.Id == id)
-                    ticketSeleccionado = null;
-
-                if (editandoId == id)
-                    LimpiarFormulario();
-
-                mensajeExito = $"Ticket #{id} eliminado correctamente.";
-            }
-            else
-            {
-                mensajeError = "El ticket no existe o ya fue eliminado.";
-            }
-
-            await RecargarAsync();
-        }
-        catch (ArgumentException ex)
-        {
-            mensajeError = ex.Message;
-        }
-        catch (Exception)
-        {
-            mensajeError = "Ocurrió un error al eliminar el ticket en MySQL.";
-        }
-    }
+    Task Cargar()=>Operar(()=>Recargar(detalle?.Ticket.Id));
+    void PrepararDetalle(){nuevoEstado=detalle?.Ticket.EstaCerrado==true?"En atención":detalle?.Ticket.Estado??"Abierto"; motivo=comentario="";}
+    void LimpiarForm(){edicion=categoria=0; titulo=descripcion=prioridad="";}
+    void LimpiarFiltros(){fEstado=busqueda=""; fCat=0;}
+    Task Seleccionar(int id)=>Operar(async()=>{detalle=null; LimpiarForm(); PrepararDetalle(); detalle=await Servicio.ObtenerDetalleAsync(id); PrepararDetalle(); desplazar="detalle-ticket";});
+    void Editar(Ticket t){edicion=t.Id; titulo=t.Titulo; descripcion=t.Descripcion; categoria=t.CategoriaId; prioridad=t.Prioridad; desplazar="form-ticket";}
+    Task Guardar()=>Operar(async()=>{var t=new Ticket{Id=edicion,Titulo=titulo,Descripcion=descripcion,CategoriaId=categoria,Prioridad=prioridad}; int id=edicion; if(id==0)id=await Servicio.CrearAsync(t);else await Servicio.ActualizarAsync(t); LimpiarForm(); await Recargar(id); mensaje=$"Ticket #{id} guardado.";});
+    Task CambiarEstado()=>Operar(async()=>{int id=detalle!.Ticket.Id; var m=await Servicio.CambiarEstadoAsync(id,nuevoEstado,motivo); LimpiarForm(); await Recargar(id); mensaje=m;});
+    Task Comentar()=>Operar(async()=>{int id=detalle!.Ticket.Id; await Servicio.ComentarAsync(id,comentario); await Recargar(id); mensaje="Comentario registrado.";});
+    Task Eliminar(int id)=>Operar(async()=>{if(!await JS.InvokeAsync<bool>("confirm",$"¿Eliminar definitivamente el ticket #{id}?"))return; await Servicio.EliminarAsync(id); if(edicion==id)LimpiarForm(); await Recargar(detalle?.Ticket.Id==id?null:detalle?.Ticket.Id); mensaje=$"Ticket #{id} eliminado.";});
 }

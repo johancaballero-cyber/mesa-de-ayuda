@@ -1,0 +1,14 @@
+digraph MesaAyuda {
+ graph [rankdir=LR, bgcolor="white", pad=0.25, nodesep=0.55, ranksep=1.0, fontname="Arial", labelloc=t, label="Mesa de ayuda | Modelo relacional"];
+ node [shape=record, style=filled, fillcolor="#f3f7fb", color="#426786", fontname="Arial", fontsize=12, margin="0.15,0.1"];
+ edge [fontname="Arial", fontsize=11, color="#426786", dir=both, arrowtail=none, arrowhead=none, labeldistance=1.7];
+ categorias [label="{CATEGORIAS|PK id\lnombre (UNIQUE)\l}"];
+ tecnicos [label="{TECNICOS|PK id\lnombre\lespecialidad\lactivo\l}"];
+ tickets [fillcolor="#dcebf8", label="{TICKETS|PK id\ltitulo\ldescripcion\lFK categoria_id (NOT NULL)\lprioridad\lestado\lFK tecnico_id (NULL)\lfecha_creacion\lfecha_cierre (NULL)\l}"];
+ cambios [label="{CAMBIOS_ESTADO|PK id\lFK ticket_id\lestado_anterior\lestado_nuevo\lmotivo\lfecha\l}"];
+ comentarios [label="{COMENTARIOS|PK id\lFK ticket_id\ltexto\lfecha\l}"];
+ categorias -> tickets [taillabel="1", headlabel="0..N", label="clasifica"];
+ tecnicos -> tickets [taillabel="0..1", headlabel="0..N", label="responsable"];
+ tickets -> cambios [taillabel="1", headlabel="0..N", label="historial"];
+ tickets -> comentarios [taillabel="1", headlabel="0..N", label="atención"];
+}
