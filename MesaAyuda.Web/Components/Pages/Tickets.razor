@@ -3,7 +3,7 @@
 @inject IJSRuntime JS
 <PageTitle>Tickets | Mesa de ayuda</PageTitle>
 <h1>Tickets</h1>
-<p class="text-secondary">Registra y da seguimiento a las solicitudes.</p>
+<p class="text-secondary">Registra, asigna y da seguimiento a las solicitudes.</p>
 @if (error != null) { <div class="alert alert-danger" role="alert">@error</div> }
 @if (mensaje != null) { <div class="alert alert-success" role="status">@mensaje</div> }
 @if (!listo) { <button class="btn btn-outline-primary" disabled="@ocupado" @onclick="Cargar">Cargar datos / reintentar</button> }
@@ -37,6 +37,7 @@ else
     <div class="col-md"><label for="busca">Buscar ID o título</label><input id="busca" class="form-control" @bind="busqueda" @bind:event="oninput" /></div>
     <div class="col-md"><label for="fEstado">Estado</label><select id="fEstado" class="form-select" @bind="fEstado"><option value="">Todos</option>@foreach(var e in OpcionesTicket.Estados){<option value="@e">@e</option>}</select></div>
     <div class="col-md"><label for="fCat">Categoría</label><select id="fCat" class="form-select" @bind="fCat"><option value="0">Todas</option>@foreach(var c in categorias){<option value="@c.Id">@c.Nombre</option>}</select></div>
+    <div class="col-md"><label for="fTec">Responsable</label><select id="fTec" class="form-select" @bind="fTec"><option value="0">Todos</option><option value="-1">Sin asignar</option>@foreach(var n in tecnicos){<option value="@n.Id">@Etiqueta(n)</option>}</select></div>
 </div>
 <button class="btn btn-sm btn-outline-secondary mb-2" @onclick="LimpiarFiltros">Retirar filtros</button>
 <button class="btn btn-sm btn-outline-primary mb-2" @onclick="Cargar">Actualizar datos</button>
@@ -61,11 +62,13 @@ else
         @if(!t.EstaCerrado)
         {
             <div class="mb-3"><button class="btn btn-outline-secondary" @onclick="()=>Editar(t)">Editar datos</button></div>
+            <label for="asignar">Asignar / retirar / cambiar responsable</label>
+            <div class="input-group mb-3"><select id="asignar" class="form-select" @bind="responsable"><option value="0">Sin asignar</option>@foreach(var n in tecnicos.Where(n=>n.Activo || n.Id==t.TecnicoId)){<option value="@n.Id">@Etiqueta(n)</option>}</select><button class="btn btn-outline-primary" @onclick="Asignar">Guardar responsable</button></div>
         }
         else { <p class="text-secondary">Reabra el ticket para editar sus datos o responsable.</p> }
         <h3 class="h5">@(t.EstaCerrado?"Reapertura":"Cambio de estado")</h3>
         <label for="nuevoEstado">Nuevo estado</label>
-        <select id="nuevoEstado" class="form-select mb-2" @bind="nuevoEstado">
+        <select @key="t.Estado" id="nuevoEstado" class="form-select mb-2" @bind="nuevoEstado">
         @if(t.EstaCerrado){<option value="En atención">En atención (reabrir)</option>}
         else{foreach(var e in OpcionesTicket.Estados){<option value="@e">@e</option>}}
         </select>
@@ -84,13 +87,14 @@ else
 </fieldset>
 }
 @code {
-    List<Ticket> tickets=[]; List<Categoria> categorias=[];
+    List<Ticket> tickets=[]; List<Categoria> categorias=[]; List<Tecnico> tecnicos=[];
     DetalleTicket? detalle; bool ocupado, listo; string? desplazar; string? error,mensaje;
-    int edicion,categoria,fCat;
+    int edicion,categoria,responsable,fCat,fTec;
     string titulo="",descripcion="",prioridad="",busqueda="",fEstado="",nuevoEstado="Abierto",motivo="",comentario="";
-    IEnumerable<Ticket> Filtrados=>tickets.Where(t=>(fEstado==""||t.Estado==fEstado)&&(fCat==0||t.CategoriaId==fCat)&&(busqueda.Trim()==""||t.Id.ToString()==busqueda.Trim()||t.Titulo.Contains(busqueda.Trim(),StringComparison.OrdinalIgnoreCase)));
+    IEnumerable<Ticket> Filtrados=>tickets.Where(t=>(fEstado==""||t.Estado==fEstado)&&(fCat==0||t.CategoriaId==fCat)&&(fTec==0||(fTec==-1?t.TecnicoId==null:t.TecnicoId==fTec))&&(busqueda.Trim()==""||t.Id.ToString()==busqueda.Trim()||t.Titulo.Contains(busqueda.Trim(),StringComparison.OrdinalIgnoreCase)));
     static string Fecha(DateTime f)=>f.ToString("dd/MM/yyyy HH:mm:ss");
-    static string Responsable(Ticket t)=>t.TecnicoId is int id?$"#{id} {t.TecnicoNombre}":"Sin asignar";
+    static string Etiqueta(Tecnico n)=>$"#{n.Id} {n.Nombre} ({(n.Activo?"activo":"inactivo")})";
+    string Responsable(Ticket t)=>t.TecnicoId is int id?$"#{id} {t.TecnicoNombre}"+(tecnicos.Any(n=>n.Id==id&&!n.Activo)?" (inactivo)":""):"Sin asignar";
     protected override Task OnInitializedAsync()=>Cargar();
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -103,17 +107,18 @@ else
     }
     async Task Recargar(int? id)
     {
-        var nuevasCategorias=await Servicio.ObtenerCategoriasAsync(); var nuevosTickets=await Servicio.ObtenerTodosAsync();
+        var nuevasCategorias=await Servicio.ObtenerCategoriasAsync(); var nuevosTecnicos=await Servicio.ObtenerTecnicosAsync(); var nuevosTickets=await Servicio.ObtenerTodosAsync();
         var nuevoDetalle=id.HasValue&&nuevosTickets.Any(t=>t.Id==id)?await Servicio.ObtenerDetalleAsync(id.Value):null;
-        categorias=nuevasCategorias; tickets=nuevosTickets; detalle=nuevoDetalle; PrepararDetalle(); listo=true;
+        categorias=nuevasCategorias; tecnicos=nuevosTecnicos; tickets=nuevosTickets; detalle=nuevoDetalle; PrepararDetalle(); listo=true;
     }
     Task Cargar()=>Operar(()=>Recargar(detalle?.Ticket.Id));
-    void PrepararDetalle(){nuevoEstado=detalle?.Ticket.EstaCerrado==true?"En atención":detalle?.Ticket.Estado??"Abierto"; motivo=comentario="";}
+    void PrepararDetalle(){responsable=detalle?.Ticket.TecnicoId??0; nuevoEstado=detalle?.Ticket.EstaCerrado==true?"En atención":detalle?.Ticket.Estado??"Abierto"; motivo=comentario="";}
     void LimpiarForm(){edicion=categoria=0; titulo=descripcion=prioridad="";}
-    void LimpiarFiltros(){fEstado=busqueda=""; fCat=0;}
+    void LimpiarFiltros(){fEstado=busqueda=""; fCat=fTec=0;}
     Task Seleccionar(int id)=>Operar(async()=>{detalle=null; LimpiarForm(); PrepararDetalle(); detalle=await Servicio.ObtenerDetalleAsync(id); PrepararDetalle(); desplazar="detalle-ticket";});
     void Editar(Ticket t){edicion=t.Id; titulo=t.Titulo; descripcion=t.Descripcion; categoria=t.CategoriaId; prioridad=t.Prioridad; desplazar="form-ticket";}
     Task Guardar()=>Operar(async()=>{var t=new Ticket{Id=edicion,Titulo=titulo,Descripcion=descripcion,CategoriaId=categoria,Prioridad=prioridad}; int id=edicion; if(id==0)id=await Servicio.CrearAsync(t);else await Servicio.ActualizarAsync(t); LimpiarForm(); await Recargar(id); mensaje=$"Ticket #{id} guardado.";});
+    Task Asignar()=>Operar(async()=>{int id=detalle!.Ticket.Id; await Servicio.AsignarAsync(id,responsable==0?null:responsable); await Recargar(id); mensaje="Responsable actualizado.";});
     Task CambiarEstado()=>Operar(async()=>{int id=detalle!.Ticket.Id; var m=await Servicio.CambiarEstadoAsync(id,nuevoEstado,motivo); LimpiarForm(); await Recargar(id); mensaje=m;});
     Task Comentar()=>Operar(async()=>{int id=detalle!.Ticket.Id; await Servicio.ComentarAsync(id,comentario); await Recargar(id); mensaje="Comentario registrado.";});
     Task Eliminar(int id)=>Operar(async()=>{if(!await JS.InvokeAsync<bool>("confirm",$"¿Eliminar definitivamente el ticket #{id}?"))return; await Servicio.EliminarAsync(id); if(edicion==id)LimpiarForm(); await Recargar(detalle?.Ticket.Id==id?null:detalle?.Ticket.Id); mensaje=$"Ticket #{id} eliminado.";});

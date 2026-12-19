@@ -91,6 +91,20 @@ public class TicketService(IConfiguration configuration) : ITicketService
         }
         catch(MySqlException e) when(e.Number==1062) { throw new ArgumentException("Ya existe una categoría con ese nombre."); }
     }
+    public async Task<List<Tecnico>> ObtenerTecnicosAsync()
+    {
+        await using var c=await AbrirAsync();
+        return await Leer(c,null,"SELECT id,nombre,especialidad,activo FROM tecnicos ORDER BY nombre,id",r=>new Tecnico(r.GetInt32(0),r.GetString(1),r.GetString(2),r.GetBoolean(3)));
+    }
+    public async Task GuardarTecnicoAsync(int id,string nombre,string especialidad,bool activo)
+    {
+        nombre=Texto(nombre,"Nombre",100); especialidad=Texto(especialidad,"Especialidad",100);
+        await using var c=await AbrirAsync();
+        if(id==0) await Ejecutar(c,null,"INSERT INTO tecnicos(nombre,especialidad,activo) VALUES(@n,@e,@a)",("@n",nombre),("@e",especialidad),("@a",activo));
+        else if(await Ejecutar(c,null,"UPDATE tecnicos SET nombre=@n,especialidad=@e,activo=@a WHERE id=@id",("@n",nombre),("@e",especialidad),("@a",activo),("@id",id))==0 &&
+            Convert.ToInt32(await Escalar(c,null,"SELECT COUNT(*) FROM tecnicos WHERE id=@id",("@id",id)))==0)
+            throw new ArgumentException("El técnico no existe.");
+    }
     private static void Validar(Ticket t)
     {
         t.Titulo=Texto(t.Titulo,"Título",150); t.Descripcion=Texto(t.Descripcion,"Descripción",4000);
@@ -131,6 +145,15 @@ public class TicketService(IConfiguration configuration) : ITicketService
         Validar(t); await using var c=await AbrirAsync(); await using var tx=await c.BeginTransactionAsync();
         var actual=await Bloquear(c,tx,t.Id); Pendiente(actual.Estado); await ValidarCategoria(c,tx,t.CategoriaId);
         await Ejecutar(c,tx,"UPDATE tickets SET titulo=@t,descripcion=@d,categoria_id=@c,prioridad=@p WHERE id=@id",("@t",t.Titulo),("@d",t.Descripcion),("@c",t.CategoriaId),("@p",t.Prioridad),("@id",t.Id));
+        await tx.CommitAsync();
+    }
+    public async Task AsignarAsync(int id,int? tecnicoId)
+    {
+        await using var c=await AbrirAsync(); await using var tx=await c.BeginTransactionAsync();
+        var actual=await Bloquear(c,tx,id); Pendiente(actual.Estado);
+        if(tecnicoId!=actual.Tecnico && tecnicoId!=null && !await Activo(c,tx,tecnicoId))
+            throw new ArgumentException("Solo puede asignar un técnico activo.");
+        await Ejecutar(c,tx,"UPDATE tickets SET tecnico_id=@n WHERE id=@id",("@n",tecnicoId),("@id",id));
         await tx.CommitAsync();
     }
     public async Task<string> CambiarEstadoAsync(int id,string nuevo,string motivo)
