@@ -1,0 +1,27 @@
+@page "/tecnicos"
+@inject ITicketService Servicio
+<PageTitle>Técnicos | Mesa de ayuda</PageTitle>
+<h1>Personal técnico</h1>
+<p>Los técnicos inactivos conservan sus asignaciones actuales, pero no reciben nuevas.</p>
+@if(error!=null){<div class="alert alert-danger">@error</div>}
+@if(mensaje!=null){<div class="alert alert-success">@mensaje</div>}
+<fieldset disabled="@ocupado">
+<div class="card p-3 mb-4">
+<h2 class="h5">@(id==0?"Nuevo técnico":$"Editar técnico #{id}")</h2>
+<label for="nombre">Nombre</label><input id="nombre" class="form-control mb-2" maxlength="100" @bind="nombre" />
+<label for="especialidad">Especialidad</label><input id="especialidad" class="form-control mb-2" maxlength="100" @bind="especialidad" />
+<label class="mb-3"><input type="checkbox" @bind="activo" /> Activo</label>
+<div><button class="btn btn-primary" @onclick="Guardar">Guardar</button> <button class="btn btn-outline-secondary" @onclick="Limpiar">Cancelar / nuevo</button></div>
+</div>
+<button class="btn btn-sm btn-outline-primary mb-2" @onclick="Cargar">Actualizar datos</button>
+@if(listo){if(tecnicos.Count==0){<p>No hay técnicos registrados.</p>}else{<div class="table-responsive"><table class="table"><thead><tr><th>ID</th><th>Nombre</th><th>Especialidad</th><th>Condición</th><th>Acción</th></tr></thead><tbody>@foreach(var n in tecnicos){<tr><td>@n.Id</td><td>@n.Nombre</td><td>@n.Especialidad</td><td>@(n.Activo?"Activo":"Inactivo")</td><td><button class="btn btn-sm btn-outline-secondary" @onclick="()=>Editar(n)">Editar</button></td></tr>}</tbody></table></div>}}
+</fieldset>
+@code {
+    List<Tecnico> tecnicos=[]; int id; string nombre="",especialidad=""; bool activo=true,ocupado,listo; string? error,mensaje;
+    protected override Task OnInitializedAsync()=>Cargar();
+    async Task Operar(Func<Task> f){if(ocupado)return;ocupado=true;error=mensaje=null;try{await f();}catch(ArgumentException e){error=e.Message;}catch(Exception){error="No se pudo completar la operación en MySQL. Actualice los datos antes de reintentar.";}finally{ocupado=false;}}
+    Task Cargar()=>Operar(async()=>{tecnicos=await Servicio.ObtenerTecnicosAsync();listo=true;});
+    void Editar(Tecnico n){id=n.Id;nombre=n.Nombre;especialidad=n.Especialidad;activo=n.Activo;error=mensaje=null;}
+    void Limpiar(){id=0;nombre=especialidad="";activo=true;}
+    Task Guardar()=>Operar(async()=>{await Servicio.GuardarTecnicoAsync(id,nombre,especialidad,activo);Limpiar();tecnicos=await Servicio.ObtenerTecnicosAsync();listo=true;mensaje="Técnico guardado.";});
+}
