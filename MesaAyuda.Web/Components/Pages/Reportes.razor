@@ -1,0 +1,92 @@
+@page "/reportes"
+@inject ITicketService Servicio
+@inject IJSRuntime JS
+<PageTitle>Reportes | Mesa de ayuda</PageTitle>
+<h1 class="no-print">Reportes</h1>
+<div class="no-print">
+    <p>Selecciona una consulta y genera una vista desde MySQL. Para exportar, usa el botón PDF y elige Guardar como PDF.</p>
+    <fieldset disabled="@ocupado" class="card p-3 mb-3">
+        <label for="tipo">Reporte</label>
+        <select id="tipo" class="form-select mb-2" @bind="tipo"><option value="1">1. Carga de trabajo pendiente por responsable</option><option value="2">2. Resoluciones y tiempo de atención por categoría</option></select>
+        @if(tipo==1)
+        {
+            <label for="prioridad">Filtrar por prioridad</label><select id="prioridad" class="form-select mb-2" @bind="prioridad"><option value="">Todas</option>@foreach(var p in OpcionesTicket.Prioridades){<option value="@p">@p</option>}</select>
+        }
+        <div>
+            <label for="categoria">Filtrar por categoría</label><select id="categoria" class="form-select mb-2" @bind="categoria"><option value="0">Todas</option>@foreach(var c in categorias){<option value="@c.Id">@c.Nombre</option>}</select>
+        </div>
+        <div><button class="btn btn-primary" @onclick="Generar">Generar reporte</button> <button class="btn btn-outline-secondary" @onclick="Imprimir" disabled="@(resultado==null)">Imprimir / guardar PDF</button></div>
+    </fieldset>
+    @if(error!=null){<div class="alert alert-danger" role="alert">@error</div>}
+</div>
+@if(resultado is { } r)
+{
+    <section class="reporte">
+    <h2>@(r.Tipo==1?"Carga de trabajo pendiente por responsable":"Resoluciones y tiempo de atención por categoría")</h2>
+    <p><b>Criterio aplicado:</b> @r.Criterio<br/><b>Generado:</b> @Fecha(r.Fecha)</p>
+    @if(r.Tipo==1){<p>Solicitudes no cerradas. Permite distribuir el trabajo y priorizar tickets sin asignar o con responsables inactivos.</p>}
+    else{<p>Solicitudes actualmente cerradas. Tiempo transcurrido entre la creación y el último cierre vigente, incluidas las reaperturas.</p>}
+    <p><b>Total de tickets:</b> @r.Filas.Count</p>
+    @if(r.Filas.Count==0){<p>No hay coincidencias para el criterio aplicado.</p>}
+    else if(r.Tipo==1)
+    {
+        <h3 class="h5">Resumen por responsable</h3>
+        <table class="table table-bordered"><thead><tr><th>Responsable</th><th>Abierto</th><th>En atención</th><th>Total pendiente</th></tr></thead><tbody>
+        @foreach(var g in r.Filas.GroupBy(t=>t.TecnicoId).OrderBy(g=>g.Key))
+        {<tr><td>@Responsable(g.First(),r)</td><td>@g.Count(t=>t.Estado=="Abierto")</td><td>@g.Count(t=>t.Estado=="En atención")</td><td>@g.Count()</td></tr>}
+        </tbody></table>
+        <h3 class="h5">Detalle de pendientes</h3>
+        <table class="table table-bordered report-table"><thead><tr><th>ID</th><th>Título</th><th>Responsable</th><th>Prioridad</th><th>Estado</th><th>Creación</th></tr></thead><tbody>
+        @foreach(var t in r.Filas.OrderBy(t=>t.Prioridad=="Alta"?0:t.Prioridad=="Media"?1:2).ThenBy(t=>t.FechaCreacion))
+        {<tr><td>@t.Id</td><td>@t.Titulo</td><td>@Responsable(t,r)</td><td>@t.Prioridad</td><td>@t.Estado</td><td>@Fecha(t.FechaCreacion)</td></tr>}
+        </tbody></table>
+    }
+    else
+    {
+        <p><b>Promedio general:</b> @Promedio(r.Filas) h</p>
+        <h3 class="h5">Resumen por categoría</h3>
+        <table class="table table-bordered"><thead><tr><th>Categoría</th><th>Cerrados</th><th>Promedio (horas)</th></tr></thead><tbody>
+        @foreach(var g in r.Filas.GroupBy(t=>t.CategoriaId).OrderBy(g=>g.First().CategoriaNombre))
+        {<tr><td>@g.First().CategoriaNombre</td><td>@g.Count()</td><td>@Promedio(g)</td></tr>}
+        </tbody></table>
+        <h3 class="h5">Detalle de resoluciones</h3>
+        <table class="table table-bordered report-table"><thead><tr><th>ID</th><th>Título</th><th>Categoría</th><th>Creación</th><th>Cierre</th><th>Horas</th></tr></thead><tbody>
+        @foreach(var t in r.Filas.OrderByDescending(t=>t.FechaCierre))
+        {<tr><td>@t.Id</td><td>@t.Titulo</td><td>@t.CategoriaNombre</td><td>@Fecha(t.FechaCreacion)</td><td>@Fecha(t.FechaCierre!.Value)</td><td>@Horas(t).ToString("F2")</td></tr>}
+        </tbody></table>
+    }
+    </section>
+}
+@code {
+    int tipo=1,categoria; string prioridad=""; bool ocupado; string? error; List<Categoria> categorias=[];
+    Resultado? resultado;
+    record Resultado(int Tipo,string Criterio,DateTime Fecha,List<Ticket> Filas,List<Tecnico> Tecnicos);
+    static string Fecha(DateTime d)=>d.ToString("dd/MM/yyyy HH:mm:ss");
+    static string Responsable(Ticket t,Resultado r)=>t.TecnicoId is int id?$"#{id} {t.TecnicoNombre}"+(r.Tecnicos.Any(n=>n.Id==id&&!n.Activo)?" (inactivo)":""):"Sin asignar";
+    static double Horas(Ticket t)=>(t.FechaCierre!.Value-t.FechaCreacion).TotalHours;
+    static string Promedio(IEnumerable<Ticket> filas)=>filas.Average(Horas).ToString("F2");
+    protected override async Task OnInitializedAsync(){try{categorias=await Servicio.ObtenerCategoriasAsync();}catch(Exception){error="No se pudieron cargar las categorías de MySQL. Intente generar de nuevo.";}}
+    async Task Generar()
+    {
+        if(ocupado)return; ocupado=true; resultado=null;error=null;
+        var tipoElegido=tipo; var prioridadElegida=prioridad; var categoriaElegida=categoria;
+        try
+        {
+            categorias=await Servicio.ObtenerCategoriasAsync(); var tecnicos=await Servicio.ObtenerTecnicosAsync(); var datos=await Servicio.ObtenerTodosAsync();
+            var nombre=categoriaElegida==0?"Todas":categorias.Single(c=>c.Id==categoriaElegida).Nombre;
+            if(tipoElegido==1)
+            {
+                var filas=datos.Where(t=>!t.EstaCerrado&&(prioridadElegida==""||t.Prioridad==prioridadElegida)&&(categoriaElegida==0||t.CategoriaId==categoriaElegida)).ToList();
+                resultado=new(1,$"Pendientes · Prioridad: {(prioridadElegida==""?"Todas":prioridadElegida)} · Categoría: {nombre}",DateTime.Now,filas,tecnicos);
+            }
+            else
+            {
+                var filas=datos.Where(t=>t.EstaCerrado&&t.FechaCierre.HasValue&&(categoriaElegida==0||t.CategoriaId==categoriaElegida)).ToList();
+                resultado=new(2,$"Cerrados · Categoría: {nombre}",DateTime.Now,filas,tecnicos);
+            }
+        }
+        catch(Exception){error="Error al obtener datos de MySQL. No se generó el reporte.";}
+        finally{ocupado=false;}
+    }
+    async Task Imprimir(){if(resultado!=null)await JS.InvokeVoidAsync("print");}
+}

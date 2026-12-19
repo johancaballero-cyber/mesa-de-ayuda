@@ -61,4 +61,20 @@ h1:focus {
 .metric { border: 1px solid #dce3ec; border-radius: .65rem; padding: .9rem; background: #f4f7fb; min-width: 112px; }
 .metric strong { display: block; font-size: 1.65rem; color: #17416a; }
 .texto-largo { white-space: pre-wrap; overflow-wrap: anywhere; }
+.reporte { max-width: 100%; }
+.reporte td, .reporte th { overflow-wrap: anywhere; }
+@media print {
+    @page { size: A4 landscape; margin: 12mm; }
+    .sidebar, main > .top-row, .no-print, #blazor-error-ui, .reconnect-modal { display: none !important; }
+    .page, main, article.content { display: block !important; width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
+    body { font-size: 10pt; color: #000; background: #fff; }
+    .reporte h2 { font-size: 17pt; }
+    .reporte h3 { break-after: avoid; }
+    .reporte table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+    .reporte thead { display: table-header-group; }
+    .reporte tr { break-inside: avoid; page-break-inside: avoid; }
+    .reporte td, .reporte th { padding: 4pt; border: 1px solid #aaa !important; word-break: normal; overflow-wrap: anywhere; }
+    .report-table th:first-child { width: 7%; }
+    .report-table th:nth-child(2) { width: 29%; }
+}
 #detalle-ticket, #form-ticket { scroll-margin-top: 4rem; }
